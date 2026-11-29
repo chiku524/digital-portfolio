@@ -21,6 +21,8 @@ the same everywhere without the fonts installed.
 | `social-preview-1280x640.png` | GitHub repository social preview |
 | `banner-1584x396.png` | LinkedIn banner |
 | `banner-1500x500.png` | X / Twitter header |
+| `marketplace-banner-1920x540.png` | Marketplace banner (min. 1920×540) |
+| `marketplace-banner-3840x1080.png` | Same banner at 2× for sharp display |
 
 Site icons live one level up in `public/`: `favicon.ico`, `favicon.svg`, `favicon-16x16.png`,
 `favicon-32x32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`,
