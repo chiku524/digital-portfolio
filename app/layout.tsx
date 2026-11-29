@@ -31,6 +31,15 @@ export const metadata: Metadata = {
   creator: PROFILE.name,
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   description:
     "Full-stack developer building web3, AI, and product systems that perform and scale. Flow beyond limits. Stay Playful, Ship Serious.",
   authors: [{ name: PROFILE.name, url: PROFILE.github }],
@@ -41,12 +50,21 @@ export const metadata: Metadata = {
     url: "/",
     siteName: PROFILE.brand,
     locale: "en_US",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: `${PROFILE.name} | Full-Stack Developer`,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Nico Chikuji | Full-Stack Developer",
     description: PROFILE.summary,
     creator: "@NChikuji",
+    images: ["/og-image.png"],
   },
 };
 
