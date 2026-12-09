@@ -1,5 +1,6 @@
 import { PROJECTS } from "@/content/portfolio";
 import { writeStation, type V3 } from "./path";
+import { corridorDistance, floorY, reefMask } from "./terrain";
 
 export type Piece = {
   x: number;
@@ -44,9 +45,12 @@ export type ReefData = {
   brains: Piece[];
   tips: Piece[];
   plates: Piece[];
+  heroBrains: Piece[];
+  sponges: Piece[];
+  stars: Piece[];
+  urchins: Piece[];
   kelp: Piece[];
   rocks: Piece[];
-  discs: Piece[];
   fish: Swimmer[];
   bubbles: Swimmer[];
 };
@@ -63,9 +67,11 @@ const PALETTES = [
   { branch: ["#a77bff", "#e056ff", "#ff8fd8"], fan: "#7d5cff", plate: "#a993c9", polyp: "#d7b4ff" },
 ];
 const BRAINS = ["#c98a5a", "#b3a067", "#d49a7a", "#9fae84", "#c47d8f", "#b98fb0"];
+const SPONGES = ["#e8b23e", "#a877e6", "#f07f52", "#4fc0b0", "#d98a3a"];
+const STARS = ["#ff7a3c", "#e0457b", "#f2b84b", "#6f7fe8", "#d94f3a"];
+const URCHINS = ["#3a2a4a", "#2a2a3a", "#5a2a3a"];
 const KELP = ["#147a5a", "#0e5e48", "#1f9a6a", "#0b4a3c"];
 const ROCKS = ["#3a4e4c", "#2c3e44", "#4d615c"];
-const SAND = ["#2f5a54", "#2a504c", "#38625a"];
 const ANEMONES = ["#ff9ec7", "#c7a6ff", "#9fffd0", "#ffd27a", "#ff8f8f"];
 const GRASS = ["#2f8f5a", "#3c9e63", "#2a7a52", "#4a9a5a"];
 const FISH = ["#ff8a3d", "#ffd15c", "#4cc3ff", "#f4f7f6", "#ff5fa2"];
@@ -79,6 +85,12 @@ function mulberry32(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Low-frequency cell id so neighbouring corals share a palette (0..1). */
+function fbmCell(x: number, z: number) {
+  const v = Math.sin(x * 0.21 + 1.7) * Math.sin(z * 0.17 - 0.6) * 0.5 + 0.5;
+  return Math.min(0.999, Math.max(0, v + Math.sin(x * 0.53 + z * 0.41) * 0.18));
 }
 
 function piece(
@@ -105,7 +117,6 @@ export function buildReef(lite: boolean): ReefData {
   const plates: Piece[] = [];
   const kelp: Piece[] = [];
   const rocks: Piece[] = [];
-  const discs: Piece[] = [];
   const fish: Swimmer[] = [];
   const bubbles: Swimmer[] = [];
   const spot: V3 = { x: 0, y: 0, z: 0 };
@@ -113,124 +124,122 @@ export function buildReef(lite: boolean): ReefData {
   const grass: Piece[] = [];
   const flocks: Flock[] = [];
 
-  const addColony = (x: number, y: number, z: number, scale: number) => {
-    const pal = PALETTES[Math.floor(rand() * PALETTES.length)];
-    brains.push(
-      piece(
-        x,
-        y - 0.82 * scale,
-        z,
-        rand() * 0.3,
-        rand() * Math.PI,
-        rand() * 0.2,
-        (0.9 + rand() * 0.5) * scale,
-        (0.55 + rand() * 0.25) * scale,
-        (0.85 + rand() * 0.4) * scale,
-        BRAINS[Math.floor(rand() * BRAINS.length)],
-      ),
-    );
-    discs.push(
-      piece(x, y - 1.2 * scale, z, 0, rand() * Math.PI * 2, 0, 1.75 * scale, (0.9 + rand() * 0.4) * scale, 1.75 * scale, SAND[Math.floor(rand() * SAND.length)]),
-    );
-    const branchCount = lite ? 4 : 7;
-    for (let k = 0; k < branchCount; k += 1) {
-      const ang = rand() * Math.PI * 2;
-      const rad = (0.25 + rand() * 0.95) * scale;
-      branches.push(
-        piece(
-          x + Math.cos(ang) * rad,
-          y - 0.55 * scale + rand() * 0.85 * scale,
-          z + Math.sin(ang) * rad,
-          (rand() - 0.5) * 0.8,
-          rand() * Math.PI,
-          (rand() - 0.5) * 0.6,
-          0.45 + rand() * 0.7,
-          (0.7 + rand() * 1.15) * scale,
-          0.45 + rand() * 0.7,
-          pal.branch[k % pal.branch.length],
-        ),
-      );
-    }
-    const fanCount = lite ? 1 : 2;
-    for (let k = 0; k < fanCount; k += 1) {
-      const ang = rand() * Math.PI * 2;
-      fans.push(
-        piece(
-          x + Math.cos(ang) * 0.7 * scale,
-          y - 0.2 * scale,
-          z + Math.sin(ang) * 0.7 * scale,
-          (rand() - 0.5) * 0.4,
-          ang,
-          (rand() - 0.5) * 0.3,
-          (0.7 + rand() * 0.6) * scale,
-          (0.9 + rand() * 0.7) * scale,
-          1,
-          k === 0 ? pal.fan : pal.branch[0],
-        ),
-      );
-    }
-    const ground = y - 1.12 * scale;
-    // Polyp clusters hug the reef base instead of floating loose through the colony.
-    const tipCount = lite ? 2 : 4;
-    for (let k = 0; k < tipCount; k += 1) {
-      const ang = rand() * Math.PI * 2;
-      const rad = (0.55 + rand() * 0.8) * scale;
-      const s = (0.6 + rand() * 0.5) * scale;
-      tips.push(piece(x + Math.cos(ang) * rad, ground + 0.08 * scale, z + Math.sin(ang) * rad, (rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.3, s, s, s, pal.polyp));
-    }
-    if (!lite || rand() > 0.5) {
-      const ang = rand() * Math.PI * 2;
-      const rad = (0.85 + rand() * 0.35) * scale;
-      const s = (0.75 + rand() * 0.45) * scale;
-      const sy = s * (0.8 + rand() * 0.4);
-      plates.push(piece(x + Math.cos(ang) * rad, ground + 0.48 * sy, z + Math.sin(ang) * rad, (rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2, s, sy, s, pal.plate));
-    }
-    if (rand() > 0.5) {
-      const ang = rand() * Math.PI * 2;
-      const s = (0.8 + rand() * 0.6) * scale;
-      anemones.push(
-        piece(x + Math.cos(ang) * 1.1 * scale, ground, z + Math.sin(ang) * 1.1 * scale, 0, rand() * Math.PI, 0, s, s * (0.9 + rand() * 0.3), s, ANEMONES[Math.floor(rand() * ANEMONES.length)]),
-      );
-    }
-    const tufts = lite ? 2 : 5;
-    for (let k = 0; k < tufts; k += 1) {
-      const ang = rand() * Math.PI * 2;
-      const rad = (1.1 + rand() * 0.9) * scale;
-      const s = 0.7 + rand() * 0.8;
-      grass.push(
-        piece(x + Math.cos(ang) * rad, ground - 0.05, z + Math.sin(ang) * rad, 0, rand() * Math.PI, 0, s, s * (0.8 + rand() * 0.8), s, GRASS[Math.floor(rand() * GRASS.length)]),
-      );
-    }
-    if (rand() > 0.45) {
-      rocks.push(
-        piece(
-          x + (rand() - 0.5) * 2.2,
-          y - 1.05 * scale,
-          z + (rand() - 0.5) * 2.2,
-          rand(),
-          rand(),
-          rand(),
-          0.5 + rand() * 0.8,
-          0.28 + rand() * 0.35,
-          0.5 + rand() * 0.7,
-          ROCKS[Math.floor(rand() * ROCKS.length)],
-        ),
-      );
-    }
+  const heroBrains: Piece[] = [];
+  const sponges: Piece[] = [];
+  const stars: Piece[] = [];
+  const urchins: Piece[] = [];
+  const pick = <T,>(list: T[]) => list[Math.floor(rand() * list.length)];
+  // Corals follow the slope a little instead of all standing bolt upright.
+  const seat = (x: number, z: number) => {
+    const y = floorY(x, z);
+    return { y, rx: (floorY(x, z + 0.4) - floorY(x, z - 0.4)) * 0.45, rz: -(floorY(x + 0.4, z) - floorY(x - 0.4, z)) * 0.45 };
   };
 
+  const branch = (x: number, z: number, s: number, color: string) => {
+    const g = seat(x, z);
+    const sy = s * (0.75 + rand() * 0.75);
+    const w = s * (0.55 + rand() * 0.6);
+    branches.push(piece(x, g.y + 0.5 * sy - 0.06, z, g.rx + (rand() - 0.5) * 0.3, rand() * Math.PI * 2, g.rz + (rand() - 0.5) * 0.3, w, sy, w, color));
+  };
+  const brain = (x: number, z: number, s: number, hero = false) => {
+    const g = seat(x, z);
+    (hero ? heroBrains : brains).push(
+      piece(x, g.y + (hero ? 0.25 : 0.1) * s, z, g.rx, rand() * Math.PI, g.rz, (0.9 + rand() * 0.5) * s, (0.55 + rand() * 0.3) * s, (0.85 + rand() * 0.4) * s, pick(BRAINS)),
+    );
+  };
+  const fan = (x: number, z: number, s: number, color: string) => {
+    const g = seat(x, z);
+    const sy = s * (0.9 + rand() * 0.7);
+    fans.push(piece(x, g.y + 0.55 * sy - 0.05, z, (rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.25, s * (0.7 + rand() * 0.6), sy, 1, color));
+  };
+  const plate = (x: number, z: number, s: number, color: string) => {
+    const g = seat(x, z);
+    const sy = s * (0.7 + rand() * 0.5);
+    plates.push(piece(x, g.y + 0.48 * sy - 0.04, z, g.rx + (rand() - 0.5) * 0.2, rand() * Math.PI, g.rz + (rand() - 0.5) * 0.2, s, sy, s, color));
+  };
+  const flat = (list: Piece[], x: number, z: number, s: number, color: string, lift = 0.01) => {
+    const g = seat(x, z);
+    list.push(piece(x, g.y + lift, z, g.rx * 2.2, rand() * Math.PI * 2, g.rz * 2.2, s, s, s, color));
+  };
+  const tuft = (x: number, z: number) => {
+    const s = 0.7 + rand() * 0.8;
+    grass.push(piece(x, floorY(x, z) - 0.04, z, 0, rand() * Math.PI, 0, s, s * (0.8 + rand() * 0.8), s, pick(GRASS)));
+  };
+  const boulder = (x: number, z: number, s: number) => {
+    rocks.push(piece(x, floorY(x, z) + 0.02, z, rand() * 0.4, rand() * 6, rand() * 0.4, s * (0.8 + rand() * 0.8), s * (0.45 + rand() * 0.5), s * (0.8 + rand() * 0.7), pick(ROCKS)));
+  };
+
+  // Hero colonies: a fuller cluster at every project station, grown straight out of the reef.
   PROJECTS.forEach((_, index) => {
     writeStation(index, spot);
-    addColony(spot.x, spot.y, spot.z, 1);
+    const { x, z } = spot;
+    const pal = PALETTES[index % PALETTES.length];
+    brain(x, z, 1, true);
+    const count = lite ? 4 : 7;
+    for (let k = 0; k < count; k += 1) {
+      const ang = rand() * Math.PI * 2;
+      const rad = 0.3 + rand() * 1.0;
+      branch(x + Math.cos(ang) * rad, z + Math.sin(ang) * rad, 0.9 + rand() * 0.5, pal.branch[k % pal.branch.length]);
+    }
+    for (let k = 0; k < (lite ? 1 : 2); k += 1) {
+      const ang = rand() * Math.PI * 2;
+      fan(x + Math.cos(ang) * 0.75, z + Math.sin(ang) * 0.75, 1, k === 0 ? pal.fan : pal.branch[0]);
+    }
+    for (let k = 0; k < (lite ? 2 : 4); k += 1) {
+      const ang = rand() * Math.PI * 2;
+      const rad = 0.6 + rand() * 0.8;
+      flat(tips, x + Math.cos(ang) * rad, z + Math.sin(ang) * rad, 0.7 + rand() * 0.5, pal.polyp);
+    }
+    const pa = rand() * Math.PI * 2;
+    plate(x + Math.cos(pa) * 1.0, z + Math.sin(pa) * 1.0, 0.8 + rand() * 0.4, pal.plate);
+    if (index % 2 === 0 || !lite) {
+      const ang = rand() * Math.PI * 2;
+      const ax = x + Math.cos(ang) * 1.15;
+      const az = z + Math.sin(ang) * 1.15;
+      const s = 0.85 + rand() * 0.5;
+      anemones.push(piece(ax, floorY(ax, az) - 0.02, az, 0, rand() * Math.PI, 0, s, s * (0.9 + rand() * 0.3), s, pick(ANEMONES)));
+    }
   });
 
-  const filler = lite ? 16 : 36;
-  for (let i = 0; i < filler; i += 1) {
-    const t = i / filler;
-    const z = 6 - t * 94;
-    const x = Math.sin(t * 17.2) * 6.5 + (rand() - 0.5) * 2.4;
-    const y = 0.4 - t * 4.6;
-    addColony(x, y, z, 0.55 + rand() * 0.45);
+  // The rest of the seabed: a jittered grid so coverage is even, with the reef mask
+  // deciding where coral crowds in and where a sand groove stays open.
+  const cell = lite ? 1.7 : 1.0;
+  const halfW = 13;
+  for (let gz = 12; gz > -94; gz -= cell) {
+    for (let gx = -halfW; gx < halfW; gx += cell) {
+      const x = gx + rand() * cell;
+      const z = gz - rand() * cell;
+      const mask = reefMask(x, z);
+      const lane = corridorDistance(x, z);
+      const far = Math.abs(x) > 8.5;
+      const roll = rand();
+      const kind = rand();
+      const pal = PALETTES[Math.floor(fbmCell(x, z) * PALETTES.length) % PALETTES.length];
+      if (mask < 0.35) {
+        // Sand groove: sea grass, the odd boulder, starfish and urchins.
+        if (roll < 0.3) tuft(x, z);
+        else if (roll < 0.36) boulder(x, z, 0.5 + rand() * 0.5);
+        else if (roll < 0.42 && !far) flat(stars, x, z, 0.35 + rand() * 0.3, pick(STARS), 0.015);
+        else if (roll < 0.46 && !far) flat(urchins, x, z, 0.8 + rand() * 0.6, pick(URCHINS), 0);
+        continue;
+      }
+      if (roll > (far ? 0.6 : 0.9)) continue;
+      // Keep the swim lane to low growth so nothing blocks the camera.
+      const low = lane < 1.4;
+      const s = (low ? 0.45 : 0.75 + rand() * 0.55) * (far ? 1.3 : 1);
+      if (kind < 0.3) branch(x, z, s * 0.95, pal.branch[Math.floor(rand() * pal.branch.length)]);
+      else if (kind < 0.4) brain(x, z, s * (far ? 1.6 : 1.05));
+      else if (kind < 0.53) plate(x, z, s, pal.plate);
+      else if (kind < 0.62 && !low) fan(x, z, s * 0.95, rand() > 0.5 ? pal.fan : pal.branch[0]);
+      else if (kind < 0.76) flat(tips, x, z, 0.7 + rand() * 0.7, pal.polyp);
+      else if (kind < 0.84) flat(sponges, x, z, s * (0.55 + rand() * 0.35), pick(SPONGES), -0.02);
+      else if (kind < 0.9) boulder(x, z, 0.6 + rand() * 0.7);
+      else if (kind < 0.93 && !far) {
+        const a = 0.8 + rand() * 0.5;
+        anemones.push(piece(x, floorY(x, z) - 0.02, z, 0, rand() * Math.PI, 0, a, a * (0.9 + rand() * 0.3), a, pick(ANEMONES)));
+      } else if (kind < 0.97) tuft(x, z);
+      else if (!far) flat(rand() > 0.5 ? stars : urchins, x, z, 0.4 + rand() * 0.3, rand() > 0.5 ? pick(STARS) : pick(URCHINS), 0.02);
+    }
   }
 
   const kelpCount = lite ? 20 : 46;
@@ -242,7 +251,7 @@ export function buildReef(lite: boolean): ReefData {
     kelp.push(
       piece(
         x,
-        (deep ? -3.1 : -0.4) + height * 0.5,
+        floorY(x, z) - 0.05 + height * 0.5,
         z,
         (rand() - 0.5) * 0.15,
         rand() * Math.PI,
@@ -310,5 +319,5 @@ export function buildReef(lite: boolean): ReefData {
     }
   });
 
-  return { anemones, grass, flocks, branches, fans, brains, tips, plates, kelp, rocks, discs, fish, bubbles };
+  return { anemones, grass, flocks, branches, fans, brains, tips, plates, heroBrains, sponges, stars, urchins, kelp, rocks, fish, bubbles };
 }

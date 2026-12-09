@@ -20,14 +20,18 @@ import {
   branchingCoral,
   kelpFrond,
   polypCluster,
-  reefBase,
   rock,
   rockArch,
   seaFan,
   seaGrass,
+  starfish,
   tableCoral,
+  tubeSponge,
+  urchin,
 } from "./geometry";
-import { oceanMotion, oceanTime, reefMaterial } from "./materials";
+import Manta from "./Manta";
+import { reefTerrain } from "./terrain";
+import { floorMaterial, oceanMotion, oceanTime, reefMaterial } from "./materials";
 import { beatIndex, clamp, reefScroll, smoothstep } from "./scroll";
 import type { PerfTier } from "./perf";
 
@@ -51,7 +55,7 @@ function buildArches(lite: boolean) {
   const world = new THREE.Vector3();
   const tint = new THREE.Color();
   const arches = ARCHES.map((arch) => {
-    // Legs reach down to the sand plane (y = -6.4) so the arches stand on the seabed.
+    // Legs run down past the seabed so the arches stand rooted in the reef.
     const depth = arch.position[1] + 6.6;
     const { geometry, crest } = rockArch({ seed: arch.seed, accent: arch.color, lite, span: arch.span, height: arch.height, depth });
     euler.set(arch.rotation[0], arch.rotation[1], arch.rotation[2]);
@@ -255,54 +259,6 @@ function Water({ mobile }: { mobile: boolean }) {
             vec3 crest = mix(vec3(0.84, 1.0, 0.98), vec3(0.42, 0.5, 0.82), uNight);
             vec3 col = mix(deep, crest, smoothstep(-0.04, 0.16, vElev));
             fragColor = vec4(col, 0.46);
-          }
-        `}
-      />
-    </mesh>
-  );
-}
-
-function Sand() {
-  const material = useRef<THREE.ShaderMaterial>(null);
-  useFrame(({ clock }) => {
-    if (material.current) material.current.uniforms.uTime.value = clock.elapsedTime;
-  });
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -6.4, -30]}>
-      <planeGeometry args={[140, 160, 1, 1]} />
-      <shaderMaterial
-        ref={material}
-        toneMapped={false}
-        glslVersion={THREE.GLSL3}
-        uniforms={{ uTime: { value: 0 }, uNight }}
-        vertexShader={`
-          out vec3 vPos;
-          void main() {
-            vPos = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `}
-        fragmentShader={`
-          precision mediump float;
-          uniform float uTime;
-          uniform float uNight;
-          in vec3 vPos;
-          out vec4 fragColor;
-          void main() {
-            // Layered caustic web: two drifting cellular interference patterns.
-            vec2 p = vPos.xy * 0.34;
-            float t = uTime * 0.32;
-            float c1 = abs(sin(p.x + sin(p.y * 1.3 + t) * 1.4 + t) * sin(p.y + sin(p.x * 1.1 - t) * 1.2 - t * 0.8));
-            vec2 q = p * 1.9 + vec2(t * 0.4, -t * 0.3);
-            float c2 = abs(sin(q.x + sin(q.y + t * 1.3)) * sin(q.y + sin(q.x - t)));
-            float caustic = pow(1.0 - c1, 6.0) * 0.75 + pow(1.0 - c2, 8.0) * 0.45;
-            vec3 sand = vec3(0.05, 0.16, 0.19);
-            vec3 light = vec3(0.32, 0.72, 0.66);
-            float fade = smoothstep(80.0, 10.0, length(vPos.xy));
-            vec3 col = sand + light * caustic * fade;
-            vec3 moon = (sand + vec3(0.2, 0.24, 0.62) * caustic * fade) * vec3(0.5, 0.52, 0.95);
-            col = mix(col * 1.12, moon, uNight);
-            fragColor = vec4(col, 1.0);
           }
         `}
       />
@@ -517,14 +473,18 @@ export default function ReefWorld({
       branch: branchingCoral("staghorn", lite),
       finger: branchingCoral("finger", lite),
       fan: seaFan(lite),
-      brain: brainCoral(lite),
+      brain: brainCoral(lite, false),
+      heroBrain: brainCoral(lite),
+      floor: reefTerrain(lite),
+      sponge: tubeSponge(lite),
+      star: starfish(),
+      urchin: urchin(lite),
       tip: polypCluster(lite),
       plate: tableCoral(lite),
       kelp: kelpFrond(lite),
       rock: rock(lite),
       anemone: anemone(lite),
       grass: seaGrass(lite),
-      disc: reefBase(lite),
       bubble: new THREE.SphereGeometry(0.08, 8, 6),
     }),
     [lite],
@@ -564,7 +524,9 @@ export default function ReefWorld({
         sway: { amp: 0.07, freq: 1.1, base: 0.15, height: 0.45 },
       }),
       rock: reefMaterial({ key: "rock", roughness: 0.95 }),
-      sand: reefMaterial({ key: "base", roughness: 0.97 }),
+      floor: floorMaterial(uNight),
+      sponge: reefMaterial({ key: "sponge", roughness: 0.75, sss: 0.2, side: THREE.DoubleSide }),
+      critter: reefMaterial({ key: "critter", roughness: 0.6, sss: 0.12 }),
       bubble: new THREE.MeshPhysicalMaterial({
         color: "#e9fffb",
         transparent: true,
@@ -586,11 +548,14 @@ export default function ReefWorld({
       <TideLights />
       <OceanClock reduced={reduced} />
       <CameraRig mobile={mobile} />
-      <Sand />
+      <mesh geometry={geos.floor} material={mats.floor} frustumCulled={false} />
       <Water mobile={mobile} />
-      <Field pieces={reef.discs} geometry={geos.disc} material={mats.sand} />
       <Field pieces={reef.rocks} geometry={geos.rock} material={mats.rock} />
       <Field pieces={reef.brains} geometry={geos.brain} material={mats.brain} />
+      <Field pieces={reef.heroBrains} geometry={geos.heroBrain} material={mats.brain} />
+      <Field pieces={reef.sponges} geometry={geos.sponge} material={mats.sponge} />
+      <Field pieces={reef.stars} geometry={geos.star} material={mats.critter} />
+      <Field pieces={reef.urchins} geometry={geos.urchin} material={mats.critter} />
       <Field pieces={reef.branches.filter((_, i) => i % 3 !== 0)} geometry={geos.branch} material={mats.coral} />
       <Field pieces={reef.branches.filter((_, i) => i % 3 === 0)} geometry={geos.finger} material={mats.coral} />
       <Field pieces={reef.anemones} geometry={geos.anemone} material={mats.anemone} />
@@ -601,6 +566,7 @@ export default function ReefWorld({
       <Field pieces={reef.kelp} geometry={geos.kelp} material={mats.kelp} />
       <Fishes flocks={reef.flocks} lite={lite} />
       {reduced ? null : <SeaLife lite={lite} tier={tier} />}
+      {reduced ? null : <Manta lite={lite} />}
       <Bubbles bubbles={reef.bubbles} geometry={geos.bubble} material={mats.bubble} />
       <LightRays />
       <Sparkles

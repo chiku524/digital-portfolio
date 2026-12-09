@@ -72,6 +72,41 @@ export function reefMaterial(options: {
   return mat;
 }
 
+/**
+ * Seabed: lit, vertex-painted terrain with the drifting caustic web projected onto it
+ * (the same pattern the old flat sand plane used), dimmed and blue-shifted at night.
+ */
+export function floorMaterial(uNight: { value: number }) {
+  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 1, metalness: 0 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = oceanTime;
+    shader.uniforms.uNight = uNight;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFloorPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFloorPos = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uNight;\nvarying vec3 vFloorPos;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        {
+          vec2 p = vFloorPos.xz * 0.34;
+          float t = uTime * 0.32;
+          float c1 = abs(sin(p.x + sin(p.y * 1.3 + t) * 1.4 + t) * sin(p.y + sin(p.x * 1.1 - t) * 1.2 - t * 0.8));
+          vec2 q = p * 1.9 + vec2(t * 0.4, -t * 0.3);
+          float c2 = abs(sin(q.x + sin(q.y + t * 1.3)) * sin(q.y + sin(q.x - t)));
+          float caustic = pow(1.0 - c1, 6.0) * 0.75 + pow(1.0 - c2, 8.0) * 0.45;
+          vec3 day = vec3(0.3, 0.62, 0.56);
+          vec3 moon = vec3(0.1, 0.13, 0.42);
+          totalEmissiveRadiance += (0.35 + diffuseColor.rgb) * mix(day, moon, uNight) * caustic * 0.55;
+          diffuseColor.rgb *= mix(1.0, 0.55, uNight);
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => "reef-floor";
+  return mat;
+}
+
 const PATTERNS: Record<string, string> = {
   clown: /* glsl */ `
     vec3 orange = vec3(1.0, 0.33, 0.04);

@@ -58,36 +58,36 @@ export function branchingCoral(kind: "staghorn" | "finger", lite: boolean) {
   const parts: THREE.BufferGeometry[] = [];
   const maxDepth = kind === "staghorn" ? (lite ? 2 : 3) : 2;
   const kids = kind === "staghorn" ? 3 : 2;
-  const sides = lite ? 5 : 8;
+  const sides = lite ? 4 : 6;
   // Each limb is two short sub-segments with a slight upward bend, so branches read as grown, not stacked pipes.
   const limb = (from: THREE.Vector3, dir: THREE.Vector3, len: number, r0: number, r1: number) => {
-    const bend = new THREE.Vector3((rand() - 0.5) * 0.25, 0.22, (rand() - 0.5) * 0.25);
+    const bend = new THREE.Vector3((rand() - 0.5) * 0.22, 0.2, (rand() - 0.5) * 0.22);
     const midDir = dir.clone().add(bend.clone().multiplyScalar(0.5)).normalize();
     const mid = from.clone().addScaledVector(midDir, len * 0.5);
     const endDir = dir.clone().add(bend).normalize();
     const to = mid.clone().addScaledVector(endDir, len * 0.5);
     const rm = (r0 + r1) / 2;
-    parts.push(clean(segment(from, mid, r0, rm, sides)));
+    // Slight overlap at the elbow hides the seam without spending triangles on a joint.
+    parts.push(clean(segment(from, mid.clone().addScaledVector(midDir, rm * 0.5), r0, rm, sides)));
     parts.push(clean(segment(mid, to, rm, r1, sides)));
-    const knuckle = new THREE.SphereGeometry(rm * 1.02, sides, 4);
-    knuckle.translate(mid.x, mid.y, mid.z);
-    parts.push(clean(knuckle));
     return { to, dir: endDir };
   };
   const grow = (from: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, depth: number) => {
     const rTip = r * (depth === maxDepth ? 0.5 : 0.74);
     const { to, dir: out } = limb(from, dir, len, r, rTip);
-    const cap = new THREE.SphereGeometry(rTip * (depth === maxDepth ? 1.12 : 1.04), sides, 4);
-    cap.translate(to.x, to.y, to.z);
-    parts.push(clean(cap));
-    if (depth === maxDepth) return;
+    if (depth === maxDepth) {
+      const cap = new THREE.SphereGeometry(rTip * 1.12, sides, 3);
+      cap.translate(to.x, to.y, to.z);
+      parts.push(clean(cap));
+      return;
+    }
     for (let k = 0; k < kids; k += 1) {
       const spin = (k / kids) * Math.PI * 2 + rand() * 1.2;
       const tilt = 0.3 + rand() * 0.45;
       const axis = new THREE.Vector3(Math.cos(spin), 0, Math.sin(spin)).cross(out).normalize();
       const next = out.clone().applyAxisAngle(axis, tilt).normalize();
       next.y = Math.max(next.y, 0.3);
-      grow(to, next.normalize(), len * (0.68 + rand() * 0.16), rTip, depth + 1);
+      grow(to.clone().addScaledVector(out, -rTip * 0.4), next.normalize(), len * (0.68 + rand() * 0.16), rTip, depth + 1);
     }
   };
   const trunks = kind === "staghorn" ? 3 : 4;
@@ -152,7 +152,7 @@ export function polypCluster(lite: boolean) {
     const a = i * 2.399963;
     const d = Math.sqrt(i / count) * 0.16;
     const r = 0.045 + rand() * 0.03;
-    const polyp = new THREE.SphereGeometry(r, lite ? 6 : 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.62);
+    const polyp = new THREE.SphereGeometry(r, lite ? 5 : 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.62);
     polyp.scale(1, 0.7, 1);
     polyp.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
     const g = clean(polyp);
@@ -162,53 +162,9 @@ export function polypCluster(lite: boolean) {
   return mergeGeometries(parts)!;
 }
 
-/**
- * Reef base: a lumpy rock outcrop with a broad, low top the colony sits on and a tapering,
- * darker underside, so each colony reads as a pinnacle rising from the deep, not a flat plate.
- * Top surface sits at y ~ 0; the skirt hangs down to y ~ -0.75.
- */
-export function reefBase(lite: boolean) {
-  let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, lite ? 3 : 4);
-  geo.deleteAttribute("normal");
-  geo.deleteAttribute("uv");
-  geo = mergeVertices(geo);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i += 1) {
-    v.fromBufferAttribute(pos, i).normalize();
-    const a = Math.atan2(v.z, v.x);
-    const rim = 1 + Math.sin(a * 3 + 1.1) * 0.09 + Math.sin(a * 7 + 0.4) * 0.05 + Math.sin(a * 13) * 0.025;
-    const lump =
-      Math.sin(v.x * 5.1 + 0.7) * Math.sin(v.z * 4.3 + 1.9) * Math.sin(v.y * 3.7) * 0.12 +
-      Math.sin(v.x * 13 + v.z * 11 + v.y * 7) * 0.025;
-    const top = v.y >= 0;
-    // Flattened crown; deeper, narrowing skirt underneath.
-    const spread = top ? 1 : 1 - (-v.y) * 0.45;
-    const x = v.x * rim * spread * (1 + lump);
-    const z = v.z * rim * spread * (1 + lump);
-    const y = top ? Math.pow(v.y, 0.8) * 0.3 + lump * 0.35 : v.y * 0.75 + lump * 0.5;
-    pos.setXYZ(i, x, y, z);
-    const crevice = THREE.MathUtils.clamp(0.78 + lump * 2.6, 0.4, 1.08);
-    const depthShade = top ? 1 : 1 + v.y * 0.65;
-    // Patches of pink coralline crust and green turf algae break up the rock.
-    const patch = Math.sin(v.x * 7.3 + 2.1) * Math.sin(v.z * 6.1 + 0.3) + Math.sin(v.x * 3.1 - v.z * 4.7) * 0.5;
-    const coralline = top ? THREE.MathUtils.smoothstep(patch, 0.45, 0.95) : 0;
-    const turf = top ? THREE.MathUtils.smoothstep(-patch, 0.3, 0.9) : 0;
-    const c = crevice * depthShade;
-    colors.set(
-      [c * (0.9 + coralline * 0.55 - turf * 0.12), c * (1.0 - coralline * 0.12 + turf * 0.18), c * (0.98 + coralline * 0.25 - turf * 0.2)],
-      i * 3,
-    );
-  }
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  return geo;
-}
-
 /** Brain coral: a flattened dome with meandering grooves carved in and shaded dark. */
-export function brainCoral(lite: boolean) {
-  let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(0.55, lite ? 3 : 5);
+export function brainCoral(lite: boolean, hero = true) {
+  let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(0.55, hero ? (lite ? 3 : 5) : lite ? 2 : 4);
   geo.deleteAttribute("normal");
   geo.deleteAttribute("uv");
   geo = mergeVertices(geo);
@@ -349,6 +305,98 @@ export function rock(lite: boolean) {
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
+}
+
+/** Tube sponge: a cluster of tapered, open-mouthed tubes rooted at y = 0. */
+export function tubeSponge(lite: boolean) {
+  const rand = rng(131);
+  const parts: THREE.BufferGeometry[] = [];
+  const tubes = lite ? 3 : 5;
+  const sides = lite ? 6 : 9;
+  for (let i = 0; i < tubes; i += 1) {
+    const a = (i / tubes) * Math.PI * 2 + rand();
+    const d = i === 0 ? 0 : 0.1 + rand() * 0.06;
+    const h = 0.35 + rand() * 0.5;
+    const r = 0.055 + rand() * 0.03;
+    const lean = new THREE.Vector3(Math.cos(a) * 0.25, 1, Math.sin(a) * 0.25).normalize();
+    const from = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
+    const to = from.clone().addScaledVector(lean, h);
+    const wall = clean(segment(from, to, r * 0.75, r * 1.25, sides));
+    shadeByHeight(wall, 0.6, 1.15, 0, h);
+    parts.push(wall);
+    // Dark throat just inside the rim sells the hollow tube.
+    const throat = new THREE.CircleGeometry(r * 1.1, sides);
+    throat.rotateX(-Math.PI / 2);
+    throat.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean));
+    const inside = to.clone().addScaledVector(lean, -r * 0.5);
+    throat.translate(inside.x, inside.y, inside.z);
+    parts.push(clean(throat, 0.22));
+  }
+  return mergeGeometries(parts)!;
+}
+
+/** Starfish: five tapering arms lying flat, with a raised centre. */
+export function starfish() {
+  const arms = 5;
+  const rings = 4;
+  const verts: number[] = [0, 0.07, 0];
+  const cols: number[] = [1.15, 1.15, 1.15];
+  const idx: number[] = [];
+  const n = arms * 2;
+  for (let ring = 1; ring <= rings; ring += 1) {
+    const t = ring / rings;
+    for (let k = 0; k < n; k += 1) {
+      const a = (k / n) * Math.PI * 2;
+      const tip = k % 2 === 0;
+      const r = tip ? t * 0.5 : t * 0.16;
+      const y = tip ? 0.07 * (1 - t) * (1 - t) + 0.012 : 0.05 * (1 - t);
+      verts.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      const v = tip ? 1.1 - t * 0.25 : 0.72;
+      cols.push(v, v, v);
+    }
+  }
+  for (let k = 0; k < n; k += 1) idx.push(0, 1 + ((k + 1) % n), 1 + k);
+  for (let ring = 1; ring < rings; ring += 1) {
+    for (let k = 0; k < n; k += 1) {
+      const a = 1 + (ring - 1) * n + k;
+      const b = 1 + (ring - 1) * n + ((k + 1) % n);
+      const c = a + n;
+      const d = b + n;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Sea urchin: a small dark test bristling with thin spines. */
+export function urchin(lite: boolean) {
+  const parts: THREE.BufferGeometry[] = [];
+  const body = new THREE.SphereGeometry(0.09, 10, 6);
+  body.scale(1, 0.7, 1);
+  body.translate(0, 0.05, 0);
+  parts.push(clean(body, 0.55));
+  const spines = lite ? 22 : 46;
+  const origin = new THREE.Vector3(0, 0.05, 0);
+  for (let i = 0; i < spines; i += 1) {
+    const y = 1 - (i / (spines - 1)) * 1.25;
+    const rad = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.399963;
+    const dir = new THREE.Vector3(Math.cos(a) * rad, Math.max(y, -0.15), Math.sin(a) * rad).normalize();
+    const spine = clean(segment(origin.clone().addScaledVector(dir, 0.06), origin.clone().addScaledVector(dir, 0.3), 0.009, 0.001, 3));
+    const col = spine.attributes.color;
+    const pos = spine.attributes.position;
+    for (let k = 0; k < col.count; k += 1) {
+      const t = THREE.MathUtils.clamp((origin.distanceTo(new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k))) - 0.06) / 0.24, 0, 1);
+      col.setXYZ(k, 0.7 + t * 0.6, 0.7 + t * 0.6, 0.7 + t * 0.6);
+    }
+    parts.push(spine);
+  }
+  return mergeGeometries(parts)!;
 }
 
 /**
