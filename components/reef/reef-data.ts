@@ -43,6 +43,7 @@ export type ReefData = {
   fans: Piece[];
   brains: Piece[];
   tips: Piece[];
+  plates: Piece[];
   kelp: Piece[];
   rocks: Piece[];
   discs: Piece[];
@@ -50,12 +51,21 @@ export type ReefData = {
   bubbles: Swimmer[];
 };
 
-const CORAL = ["#ff5d4a", "#ff7a3c", "#ff4d88", "#ffb15a", "#e056ff", "#2ec4b6", "#ff8f6b", "#7d5cff"];
-const FANS = ["#ff6d9a", "#ff8f6b", "#c86bff", "#46d6c5"];
-const TIPS = ["#ffe1c4", "#ffd0e4", "#d8fff6", "#fff1b8"];
+/**
+ * Each colony draws from one harmonious palette (branches, fan, plate, polyps) instead of
+ * cycling every hue, so the garden reads as curated rather than confetti.
+ */
+const PALETTES = [
+  { branch: ["#ff6a4d", "#ff8f6b", "#ffb08a"], fan: "#ff6d9a", plate: "#e8a46c", polyp: "#ffc29a" },
+  { branch: ["#ff4d88", "#ff7fae", "#d65cff"], fan: "#c86bff", plate: "#c98ab8", polyp: "#ff9fc8" },
+  { branch: ["#2ec4b6", "#5fe0cf", "#4aa3ff"], fan: "#46d6c5", plate: "#7fb7a6", polyp: "#8ff5e0" },
+  { branch: ["#ffb15a", "#ff7a3c", "#ffd27a"], fan: "#ff8f6b", plate: "#d9a25e", polyp: "#ffd97a" },
+  { branch: ["#a77bff", "#e056ff", "#ff8fd8"], fan: "#7d5cff", plate: "#a993c9", polyp: "#d7b4ff" },
+];
+const BRAINS = ["#c98a5a", "#b3a067", "#d49a7a", "#9fae84", "#c47d8f", "#b98fb0"];
 const KELP = ["#147a5a", "#0e5e48", "#1f9a6a", "#0b4a3c"];
 const ROCKS = ["#3a4e4c", "#2c3e44", "#4d615c"];
-const SAND = ["#2f615c", "#245650", "#3d7368"];
+const SAND = ["#2f5a54", "#2a504c", "#38625a"];
 const ANEMONES = ["#ff9ec7", "#c7a6ff", "#9fffd0", "#ffd27a", "#ff8f8f"];
 const GRASS = ["#2f8f5a", "#3c9e63", "#2a7a52", "#4a9a5a"];
 const FISH = ["#ff8a3d", "#ffd15c", "#4cc3ff", "#f4f7f6", "#ff5fa2"];
@@ -92,6 +102,7 @@ export function buildReef(lite: boolean): ReefData {
   const fans: Piece[] = [];
   const brains: Piece[] = [];
   const tips: Piece[] = [];
+  const plates: Piece[] = [];
   const kelp: Piece[] = [];
   const rocks: Piece[] = [];
   const discs: Piece[] = [];
@@ -103,6 +114,7 @@ export function buildReef(lite: boolean): ReefData {
   const flocks: Flock[] = [];
 
   const addColony = (x: number, y: number, z: number, scale: number) => {
+    const pal = PALETTES[Math.floor(rand() * PALETTES.length)];
     brains.push(
       piece(
         x,
@@ -114,11 +126,11 @@ export function buildReef(lite: boolean): ReefData {
         (0.9 + rand() * 0.5) * scale,
         (0.55 + rand() * 0.25) * scale,
         (0.85 + rand() * 0.4) * scale,
-        CORAL[Math.floor(rand() * CORAL.length)],
+        BRAINS[Math.floor(rand() * BRAINS.length)],
       ),
     );
     discs.push(
-      piece(x, y - 1.12 * scale, z, -Math.PI / 2, 0, rand(), 1.7 * scale, 1.7 * scale, 1, SAND[Math.floor(rand() * SAND.length)]),
+      piece(x, y - 1.2 * scale, z, 0, rand() * Math.PI * 2, 0, 1.75 * scale, (0.9 + rand() * 0.4) * scale, 1.75 * scale, SAND[Math.floor(rand() * SAND.length)]),
     );
     const branchCount = lite ? 4 : 7;
     for (let k = 0; k < branchCount; k += 1) {
@@ -135,7 +147,7 @@ export function buildReef(lite: boolean): ReefData {
           0.45 + rand() * 0.7,
           (0.7 + rand() * 1.15) * scale,
           0.45 + rand() * 0.7,
-          CORAL[k % CORAL.length],
+          pal.branch[k % pal.branch.length],
         ),
       );
     }
@@ -153,29 +165,26 @@ export function buildReef(lite: boolean): ReefData {
           (0.7 + rand() * 0.6) * scale,
           (0.9 + rand() * 0.7) * scale,
           1,
-          FANS[k % FANS.length],
-        ),
-      );
-    }
-    const tipCount = lite ? 2 : 4;
-    for (let k = 0; k < tipCount; k += 1) {
-      const ang = rand() * Math.PI * 2;
-      tips.push(
-        piece(
-          x + Math.cos(ang) * rand() * scale,
-          y + rand() * 0.45 * scale,
-          z + Math.sin(ang) * rand() * scale,
-          0,
-          0,
-          0,
-          0.45 + rand() * 0.7,
-          0.45 + rand() * 0.7,
-          0.45 + rand() * 0.7,
-          TIPS[k % TIPS.length],
+          k === 0 ? pal.fan : pal.branch[0],
         ),
       );
     }
     const ground = y - 1.12 * scale;
+    // Polyp clusters hug the reef base instead of floating loose through the colony.
+    const tipCount = lite ? 2 : 4;
+    for (let k = 0; k < tipCount; k += 1) {
+      const ang = rand() * Math.PI * 2;
+      const rad = (0.55 + rand() * 0.8) * scale;
+      const s = (0.6 + rand() * 0.5) * scale;
+      tips.push(piece(x + Math.cos(ang) * rad, ground + 0.08 * scale, z + Math.sin(ang) * rad, (rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.3, s, s, s, pal.polyp));
+    }
+    if (!lite || rand() > 0.5) {
+      const ang = rand() * Math.PI * 2;
+      const rad = (0.85 + rand() * 0.35) * scale;
+      const s = (0.75 + rand() * 0.45) * scale;
+      const sy = s * (0.8 + rand() * 0.4);
+      plates.push(piece(x + Math.cos(ang) * rad, ground + 0.48 * sy, z + Math.sin(ang) * rad, (rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2, s, sy, s, pal.plate));
+    }
     if (rand() > 0.5) {
       const ang = rand() * Math.PI * 2;
       const s = (0.8 + rand() * 0.6) * scale;
@@ -301,5 +310,5 @@ export function buildReef(lite: boolean): ReefData {
     }
   });
 
-  return { anemones, grass, flocks, branches, fans, brains, tips, kelp, rocks, discs, fish, bubbles };
+  return { anemones, grass, flocks, branches, fans, brains, tips, plates, kelp, rocks, discs, fish, bubbles };
 }
