@@ -86,12 +86,25 @@ export const VALUES = [
 
 export const PROJECTS: Project[] = [
   {
-    name: "Micro Paywall",
-    badge: "Blockchain payments",
+    name: "Boing Network",
+    badge: "L1 blockchain ecosystem",
     description:
-      "Monetize content with instant blockchain payments. Multi-chain support, sub-second confirmations, near-zero fees, and seamless integration.",
-    highlight: "Solana, Ethereum, Polygon. Drop-in widgets, full dashboard.",
-    links: [{ label: "Open project", href: "https://micropaywall.app/" }],
+      "Authentic. Decentralized. Optimal. Quality-assured. Native account abstraction, adaptive gas, cross-chain DeFi hub—built from first principles.",
+    highlight: "Network · Wallet · Explorer · DeFi",
+    links: [
+      { label: "Network", href: "https://boing.network/" },
+      { label: "Wallet", href: "https://boing.express/" },
+      { label: "Explorer", href: "https://boing.observer/" },
+      { label: "DeFi", href: "https://boing.finance/" },
+    ],
+  },
+  {
+    name: "BountyHub",
+    badge: "Decentralized bounties",
+    description:
+      "Web3 growth hub dispensing bounties, cred, and inside jokes. Product narrative and features shipping at startup pace.",
+    highlight: "Growth funnels, bounty flow, contributor dashboards.",
+    links: [{ label: "Open project", href: "https://bountyhub.tech/" }],
   },
   {
     name: "Token Ledger",
@@ -105,22 +118,6 @@ export const PROJECTS: Project[] = [
     ],
   },
   {
-    name: "Motion",
-    badge: "Video generation",
-    description:
-      "Turn your script into video. One prompt, one video. Procedural engine—no external models. From prompt to production.",
-    highlight: "Procedural engine, self-built algorithms, learning system.",
-    links: [{ label: "Open project", href: "https://motion.productions/" }],
-  },
-  {
-    name: "Dice Express",
-    badge: "Prediction markets",
-    description:
-      "Trade on real-world outcomes. Prediction markets that connect forecasters with meaningful events and opportunities.",
-    highlight: "Real-world outcomes, forecasting, decentralized trading.",
-    links: [{ label: "Open project", href: "https://dice.express/" }],
-  },
-  {
     name: "The Studio Circus",
     badge: "AI education",
     description:
@@ -129,20 +126,12 @@ export const PROJECTS: Project[] = [
     links: [{ label: "Open project", href: "https://thestudiocircus.io/" }],
   },
   {
-    name: "SnappyPie",
-    badge: "AI micro-tutor",
+    name: "Motion",
+    badge: "Video generation",
     description:
-      "Snap a photo, get a structured visual lesson. Expo mobile + web with vision explanations, animated lessons, and a local knowledge timeline.",
-    highlight: "Camera input, OpenAI vision, animated lesson renderer.",
-    links: [{ label: "Open project", href: "https://snappypie.app/" }],
-  },
-  {
-    name: "BountyHub",
-    badge: "Decentralized bounties",
-    description:
-      "Web3 growth hub dispensing bounties, cred, and inside jokes. Product narrative and features shipping at startup pace.",
-    highlight: "Growth funnels, bounty flow, contributor dashboards.",
-    links: [{ label: "Open project", href: "https://bountyhub.tech/" }],
+      "Turn your script into video. One prompt, one video. Procedural engine—no external models. From prompt to production.",
+    highlight: "Procedural engine, self-built algorithms, learning system.",
+    links: [{ label: "Open project", href: "https://motion.productions/" }],
   },
   {
     name: "NFT Gallery",
@@ -151,6 +140,14 @@ export const PROJECTS: Project[] = [
       "A house of on-chain collections—each drop with its own studio, traits, and launch path. Loopkins, Afterimages, and Inklings on OpenSea.",
     highlight: "Layered APNG PFPs, 1:1 loops, ERC-721 on Robinhood Chain and Ink.",
     links: [{ label: "Open project", href: "https://nft-provider.vercel.app/" }],
+  },
+  {
+    name: "Schmiedeler & Associates",
+    badge: "Client website",
+    description:
+      "Institutional site for Schmiedeler & Associates Inc.—services, product lines, manufacturers, and contact flows on Cloudflare Pages.",
+    highlight: "Static site, contact API, admin portal.",
+    links: [{ label: "Open project", href: "https://schmiedeler.com/" }],
   },
   {
     name: "Albion Silver Helper",
@@ -163,25 +160,28 @@ export const PROJECTS: Project[] = [
     ],
   },
   {
-    name: "Schmiedeler & Associates",
-    badge: "Client website",
+    name: "Micro Paywall",
+    badge: "Blockchain payments",
     description:
-      "Institutional site for Schmiedeler & Associates Inc.—services, product lines, manufacturers, and contact flows on Cloudflare Pages.",
-    highlight: "Static site, contact API, admin portal.",
-    links: [{ label: "Open project", href: "https://schmiedeler.com/" }],
+      "Monetize content with instant blockchain payments. Multi-chain support, sub-second confirmations, near-zero fees, and seamless integration.",
+    highlight: "Solana, Ethereum, Polygon. Drop-in widgets, full dashboard.",
+    links: [{ label: "Open project", href: "https://micropaywall.app/" }],
   },
   {
-    name: "Boing Network",
-    badge: "L1 blockchain ecosystem",
+    name: "Dice Express",
+    badge: "Prediction markets",
     description:
-      "Authentic. Decentralized. Optimal. Quality-assured. Native account abstraction, adaptive gas, cross-chain DeFi hub—built from first principles.",
-    highlight: "Network · Wallet · Explorer · DeFi",
-    links: [
-      { label: "Network", href: "https://boing.network/" },
-      { label: "Wallet", href: "https://boing.express/" },
-      { label: "Explorer", href: "https://boing.observer/" },
-      { label: "DeFi", href: "https://boing.finance/" },
-    ],
+      "Trade on real-world outcomes. Prediction markets that connect forecasters with meaningful events and opportunities.",
+    highlight: "Real-world outcomes, forecasting, decentralized trading.",
+    links: [{ label: "Open project", href: "https://dice.express/" }],
+  },
+  {
+    name: "SnappyPie",
+    badge: "AI micro-tutor",
+    description:
+      "Snap a photo, get a structured visual lesson. Expo mobile + web with vision explanations, animated lessons, and a local knowledge timeline.",
+    highlight: "Camera input, OpenAI vision, animated lesson renderer.",
+    links: [{ label: "Open project", href: "https://snappypie.app/" }],
   },
 ];
 
