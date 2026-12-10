@@ -14,8 +14,24 @@ import Effects from "./Effects";
 import { buildReef, type Piece, type Swimmer } from "./reef-data";
 import Fishes from "./Fish";
 import SeaLife from "./SeaLife";
-import { anemone, brainCoral, branchingCoral, kelpFrond, rock, seaFan, seaGrass } from "./geometry";
-import { oceanMotion, oceanTime, reefMaterial } from "./materials";
+import {
+  anemone,
+  brainCoral,
+  branchingCoral,
+  kelpFrond,
+  polypCluster,
+  rock,
+  rockArch,
+  seaFan,
+  seaGrass,
+  starfish,
+  tableCoral,
+  tubeSponge,
+  urchin,
+} from "./geometry";
+import Manta from "./Manta";
+import { reefTerrain } from "./terrain";
+import { floorMaterial, oceanMotion, oceanTime, reefMaterial } from "./materials";
 import { beatIndex, clamp, reefScroll, smoothstep } from "./scroll";
 import type { PerfTier } from "./perf";
 
@@ -26,10 +42,51 @@ const RAYS = [
 ] as const;
 
 const ARCHES = [
-  { position: [0.7, -3.35, -66], rotation: [0.1, 0.35, 0], color: "#ff6a45" },
-  { position: [-0.8, -3.65, -71], rotation: [0.05, -0.2, 0.08], color: "#7d5cff" },
-  { position: [0.45, -3.95, -76], rotation: [-0.05, 0.15, -0.04], color: "#2ec4b6" },
+  { position: [0.7, -3.35, -66], rotation: [0.06, 0.35, 0], color: "#ff6a45", seed: 101, span: 1.8, height: 2.1 },
+  { position: [-0.8, -3.65, -71], rotation: [0.03, -0.2, 0.05], color: "#8a6cff", seed: 202, span: 1.65, height: 2.25 },
+  { position: [0.45, -3.95, -76], rotation: [-0.03, 0.15, -0.03], color: "#2ec4b6", seed: 303, span: 1.9, height: 1.95 },
 ] as const;
+
+/** Sculpted rock arches plus the coral growing along each crest (world-space pieces). */
+function buildArches(lite: boolean) {
+  const decor = { branches: [] as Piece[], fans: [] as Piece[], anemones: [] as Piece[], polyps: [] as Piece[] };
+  const matrix = new THREE.Matrix4();
+  const euler = new THREE.Euler();
+  const world = new THREE.Vector3();
+  const tint = new THREE.Color();
+  const arches = ARCHES.map((arch) => {
+    // Legs run down past the seabed so the arches stand rooted in the reef.
+    const depth = arch.position[1] + 6.6;
+    const { geometry, crest } = rockArch({ seed: arch.seed, accent: arch.color, lite, span: arch.span, height: arch.height, depth });
+    euler.set(arch.rotation[0], arch.rotation[1], arch.rotation[2]);
+    matrix.makeRotationFromEuler(euler).setPosition(arch.position[0], arch.position[1], arch.position[2]);
+    const light = "#" + tint.set(arch.color).lerp(new THREE.Color("#ffffff"), 0.35).getHexString();
+    crest.forEach((point, index) => {
+      world.copy(point).applyMatrix4(matrix);
+      const jitter = Math.sin(arch.seed * 7.3 + index * 12.9);
+      const s = 0.42 + Math.abs(jitter) * 0.22;
+      const piece = (sx: number, sy: number, color: string): Piece => ({
+        x: world.x,
+        y: world.y + 0.5 * sy - 0.06,
+        z: world.z,
+        rx: jitter * 0.12,
+        ry: index * 2.4 + arch.seed,
+        rz: -jitter * 0.12,
+        sx,
+        sy,
+        sz: sx,
+        color,
+      });
+      const kind = index % 4;
+      if (kind === 0 || kind === 2) decor.branches.push(piece(s, s * 1.1, kind === 0 ? arch.color : light));
+      else if (kind === 1) decor.fans.push(piece(s * 0.9, s * 1.2, light));
+      else decor.anemones.push({ ...piece(s * 1.1, s, light), y: world.y - 0.02 });
+      decor.polyps.push({ ...piece(s * 1.2, s * 1.2, light), y: world.y + 0.02, x: world.x + jitter * 0.12 });
+    });
+    return { ...arch, geometry };
+  });
+  return { arches, decor };
+}
 
 function Field({
   pieces,
@@ -202,54 +259,6 @@ function Water({ mobile }: { mobile: boolean }) {
             vec3 crest = mix(vec3(0.84, 1.0, 0.98), vec3(0.42, 0.5, 0.82), uNight);
             vec3 col = mix(deep, crest, smoothstep(-0.04, 0.16, vElev));
             fragColor = vec4(col, 0.46);
-          }
-        `}
-      />
-    </mesh>
-  );
-}
-
-function Sand() {
-  const material = useRef<THREE.ShaderMaterial>(null);
-  useFrame(({ clock }) => {
-    if (material.current) material.current.uniforms.uTime.value = clock.elapsedTime;
-  });
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -6.4, -30]}>
-      <planeGeometry args={[140, 160, 1, 1]} />
-      <shaderMaterial
-        ref={material}
-        toneMapped={false}
-        glslVersion={THREE.GLSL3}
-        uniforms={{ uTime: { value: 0 }, uNight }}
-        vertexShader={`
-          out vec3 vPos;
-          void main() {
-            vPos = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `}
-        fragmentShader={`
-          precision mediump float;
-          uniform float uTime;
-          uniform float uNight;
-          in vec3 vPos;
-          out vec4 fragColor;
-          void main() {
-            // Layered caustic web: two drifting cellular interference patterns.
-            vec2 p = vPos.xy * 0.34;
-            float t = uTime * 0.32;
-            float c1 = abs(sin(p.x + sin(p.y * 1.3 + t) * 1.4 + t) * sin(p.y + sin(p.x * 1.1 - t) * 1.2 - t * 0.8));
-            vec2 q = p * 1.9 + vec2(t * 0.4, -t * 0.3);
-            float c2 = abs(sin(q.x + sin(q.y + t * 1.3)) * sin(q.y + sin(q.x - t)));
-            float caustic = pow(1.0 - c1, 6.0) * 0.75 + pow(1.0 - c2, 8.0) * 0.45;
-            vec3 sand = vec3(0.05, 0.16, 0.19);
-            vec3 light = vec3(0.32, 0.72, 0.66);
-            float fade = smoothstep(80.0, 10.0, length(vPos.xy));
-            vec3 col = sand + light * caustic * fade;
-            vec3 moon = (sand + vec3(0.2, 0.24, 0.62) * caustic * fade) * vec3(0.5, 0.52, 0.95);
-            col = mix(col * 1.12, moon, uNight);
-            fragColor = vec4(col, 1.0);
           }
         `}
       />
@@ -458,18 +467,24 @@ export default function ReefWorld({
   // Post-processing is dropped automatically if the GPU can't hold frame rate.
   const [fx, setFx] = useState(true);
   const reef = useMemo(() => buildReef(lite), [lite]);
+  const rockArches = useMemo(() => buildArches(lite), [lite]);
   const geos = useMemo(
     () => ({
       branch: branchingCoral("staghorn", lite),
       finger: branchingCoral("finger", lite),
       fan: seaFan(lite),
-      brain: brainCoral(lite),
-      tip: new THREE.SphereGeometry(0.16, 10, 8),
+      brain: brainCoral(lite, false),
+      heroBrain: brainCoral(lite),
+      floor: reefTerrain(lite),
+      sponge: tubeSponge(lite),
+      star: starfish(),
+      urchin: urchin(lite),
+      tip: polypCluster(lite),
+      plate: tableCoral(lite),
       kelp: kelpFrond(lite),
       rock: rock(lite),
       anemone: anemone(lite),
       grass: seaGrass(lite),
-      disc: new THREE.CircleGeometry(1, 18),
       bubble: new THREE.SphereGeometry(0.08, 8, 6),
     }),
     [lite],
@@ -485,14 +500,9 @@ export default function ReefWorld({
         side: THREE.DoubleSide,
         sway: { amp: 0.06, freq: 0.8, base: -0.55, height: 1.15 },
       }),
-      tip: new THREE.MeshPhysicalMaterial({
-        color: "#ffffff",
-        roughness: 0.35,
-        clearcoat: 0.6,
-        clearcoatRoughness: 0.4,
-        emissive: "#ffc2a8",
-        emissiveIntensity: 0.35,
-      }),
+      tip: reefMaterial({ key: "polyp", roughness: 0.42, sss: 0.5 }),
+      plate: reefMaterial({ key: "plate", roughness: 0.8, sss: 0.12, side: THREE.DoubleSide }),
+      arch: reefMaterial({ key: "arch", roughness: 0.9, sss: 0.1 }),
       kelp: reefMaterial({
         key: "kelp",
         roughness: 0.55,
@@ -514,10 +524,9 @@ export default function ReefWorld({
         sway: { amp: 0.07, freq: 1.1, base: 0.15, height: 0.45 },
       }),
       rock: reefMaterial({ key: "rock", roughness: 0.95 }),
-      sand: new THREE.MeshStandardMaterial({
-        color: "#ffffff",
-        roughness: 1,
-      }),
+      floor: floorMaterial(uNight),
+      sponge: reefMaterial({ key: "sponge", roughness: 0.75, sss: 0.2, side: THREE.DoubleSide }),
+      critter: reefMaterial({ key: "critter", roughness: 0.6, sss: 0.12 }),
       bubble: new THREE.MeshPhysicalMaterial({
         color: "#e9fffb",
         transparent: true,
@@ -539,20 +548,25 @@ export default function ReefWorld({
       <TideLights />
       <OceanClock reduced={reduced} />
       <CameraRig mobile={mobile} />
-      <Sand />
+      <mesh geometry={geos.floor} material={mats.floor} frustumCulled={false} />
       <Water mobile={mobile} />
-      <Field pieces={reef.discs} geometry={geos.disc} material={mats.sand} />
       <Field pieces={reef.rocks} geometry={geos.rock} material={mats.rock} />
       <Field pieces={reef.brains} geometry={geos.brain} material={mats.brain} />
+      <Field pieces={reef.heroBrains} geometry={geos.heroBrain} material={mats.brain} />
+      <Field pieces={reef.sponges} geometry={geos.sponge} material={mats.sponge} />
+      <Field pieces={reef.stars} geometry={geos.star} material={mats.critter} />
+      <Field pieces={reef.urchins} geometry={geos.urchin} material={mats.critter} />
       <Field pieces={reef.branches.filter((_, i) => i % 3 !== 0)} geometry={geos.branch} material={mats.coral} />
       <Field pieces={reef.branches.filter((_, i) => i % 3 === 0)} geometry={geos.finger} material={mats.coral} />
       <Field pieces={reef.anemones} geometry={geos.anemone} material={mats.anemone} />
       <Field pieces={reef.grass} geometry={geos.grass} material={mats.grass} />
       <Field pieces={reef.fans} geometry={geos.fan} material={mats.fan} />
       <Field pieces={reef.tips} geometry={geos.tip} material={mats.tip} />
+      <Field pieces={reef.plates} geometry={geos.plate} material={mats.plate} />
       <Field pieces={reef.kelp} geometry={geos.kelp} material={mats.kelp} />
       <Fishes flocks={reef.flocks} lite={lite} />
       {reduced ? null : <SeaLife lite={lite} tier={tier} />}
+      {reduced ? null : <Manta lite={lite} />}
       <Bubbles bubbles={reef.bubbles} geometry={geos.bubble} material={mats.bubble} />
       <LightRays />
       <Sparkles
@@ -564,12 +578,19 @@ export default function ReefWorld({
         opacity={0.55}
         color="#d8fff6"
       />
-      {ARCHES.map((arch) => (
-        <mesh key={arch.color} position={arch.position} rotation={arch.rotation}>
-          <torusGeometry args={[1.7, 0.22, 6, 12, Math.PI]} />
-          <meshStandardMaterial color={arch.color} flatShading roughness={0.48} />
-        </mesh>
+      {rockArches.arches.map((arch) => (
+        <mesh
+          key={arch.seed}
+          position={arch.position}
+          rotation={arch.rotation}
+          geometry={arch.geometry}
+          material={mats.arch}
+        />
       ))}
+      <Field pieces={rockArches.decor.branches} geometry={geos.finger} material={mats.coral} />
+      <Field pieces={rockArches.decor.fans} geometry={geos.fan} material={mats.fan} />
+      <Field pieces={rockArches.decor.anemones} geometry={geos.anemone} material={mats.anemone} />
+      <Field pieces={rockArches.decor.polyps} geometry={geos.tip} material={mats.tip} />
       {Array.from({ length: 6 }, (_, index) => {
         const angle = (index / 6) * Math.PI * 2;
         return (
