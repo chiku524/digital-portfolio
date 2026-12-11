@@ -105,13 +105,13 @@ function turtleGeometry(lite: boolean) {
   return merged!;
 }
 
-function turtleMaterial() {
+function turtleMaterial(lite: boolean) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: "#ffffff",
     roughness: 0.55,
-    clearcoat: 0.5,
+    clearcoat: lite ? 0 : 0.5,
     clearcoatRoughness: 0.4,
-    sheen: 0.3,
+    sheen: lite ? 0 : 0.3,
     sheenColor: new THREE.Color("#d8f0e8"),
   });
   mat.onBeforeCompile = (shader) => {
@@ -243,14 +243,14 @@ function jellyGeometry(lite: boolean) {
   return mergeGeometries(parts)!;
 }
 
-function jellyMaterial(hue: THREE.Color, phase: number) {
+function jellyMaterial(hue: THREE.Color, phase: number, lite: boolean) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: hue,
     roughness: 0.15,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    clearcoat: 1,
+    clearcoat: lite ? 0 : 1,
     clearcoatRoughness: 0.1,
   });
   mat.onBeforeCompile = (shader) => {
@@ -465,12 +465,12 @@ const JELLY_HUES = ["#ffb3dc", "#a8f1ff", "#ffd6a8"];
  */
 export default function SeaLife({ lite, tier }: { lite: boolean; tier: PerfTier }) {
   const turtleGeo = useMemo(() => turtleGeometry(lite), [lite]);
-  const turtleMat = useMemo(() => turtleMaterial(), []);
+  const turtleMat = useMemo(() => turtleMaterial(lite), [lite]);
   const jellyGeo = useMemo(() => jellyGeometry(lite), [lite]);
   const jellyCount = tier === "low" ? 1 : lite || tier === "mid" ? 2 : 3;
   const jellyMats = useMemo(
-    () => JELLY_HUES.slice(0, jellyCount).map((hue, i) => jellyMaterial(new THREE.Color(hue), i * 2.1)),
-    [jellyCount],
+    () => JELLY_HUES.slice(0, jellyCount).map((hue, i) => jellyMaterial(new THREE.Color(hue), i * 2.1, lite)),
+    [jellyCount, lite],
   );
 
   useLayoutEffect(
