@@ -68,7 +68,9 @@ export function reefMaterial(options: {
         .replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY_BODY}`);
     }
   };
-  mat.customProgramCacheKey = () => `reef-${options.key}`;
+  // Shader source only differs by whether it sways; per-material values are uniforms,
+  // so every reef material shares one of two programs (fewer compiles on load).
+  mat.customProgramCacheKey = () => (sway ? "reef-sway" : "reef-static");
   return mat;
 }
 
@@ -158,14 +160,15 @@ const PATTERNS: Record<string, string> = {
 };
 
 /** Fish skin: species coloration from body-space patterns plus a swimming body wave. */
-export function fishMaterial(species: string) {
+export function fishMaterial(species: string, lite = false) {
+  // Phones skip the sheen and clearcoat layers: tiny on screen, costly per pixel.
   const mat = new THREE.MeshPhysicalMaterial({
     color: "#ffffff",
     roughness: species === "chromis" ? 0.28 : 0.42,
     metalness: species === "chromis" ? 0.35 : 0.05,
-    sheen: 0.6,
+    sheen: lite ? 0 : 0.6,
     sheenColor: new THREE.Color("#cdeffc"),
-    clearcoat: 0.6,
+    clearcoat: lite ? 0 : 0.6,
     clearcoatRoughness: 0.35,
     side: THREE.DoubleSide,
   });
