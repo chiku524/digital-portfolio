@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, type ReactNode, useEffect, useRef, useState } from "react";
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import ReefWorld from "./ReefWorld";
@@ -49,11 +49,18 @@ export default function ReefCanvas({
     };
   }, []);
 
+  // Phones cap a little lower than desktop "mid": their screens are dense enough that
+  // 1.25x is hard to tell from 1x, and fill rate is what the GPU runs out of first.
+  const dpr = useMemo<[number, number]>(
+    () => (mobile ? (tier === "low" ? TIER_DPR.low : [0.9, 1.2]) : TIER_DPR[tier]),
+    [mobile, tier],
+  );
+
   return (
     <div ref={shell} className="reef-canvas" aria-hidden="true">
       <Boundary>
         <Canvas
-          dpr={mobile && tier === "high" ? TIER_DPR.mid : TIER_DPR[tier]}
+          dpr={dpr}
           frameloop={hidden || offscreen ? "never" : "always"}
           gl={{
             antialias: !mobile && tier === "high",
@@ -78,7 +85,7 @@ export default function ReefCanvas({
             requestAnimationFrame(() => requestAnimationFrame(() => onReady?.()));
           }}
         >
-          <ReefWorld mobile={mobile} reduced={reduced} tier={tier} />
+          <ReefWorld mobile={mobile} reduced={reduced} tier={tier} dpr={dpr} />
         </Canvas>
       </Boundary>
     </div>

@@ -84,7 +84,7 @@ function Species({ species, flocks, lite }: { species: Species; flocks: Flock[];
     geo.setAttribute("aBeat", new THREE.InstancedBufferAttribute(beat, 1));
     return geo;
   }, [species, lite, sims]);
-  const material = useMemo(() => fishMaterial(species), [species]);
+  const material = useMemo(() => fishMaterial(species, lite), [species, lite]);
 
   const simsRef = useRef<Sim[]>([]);
   useLayoutEffect(() => {

@@ -3,7 +3,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { reefEnv, uNight } from "./ambient";
-import { AdaptiveDpr } from "@react-three/drei/core/AdaptiveDpr";
 import { Float } from "@react-three/drei/core/Float";
 import { PerformanceMonitor } from "@react-three/drei/core/PerformanceMonitor";
 import { Sparkles } from "@react-three/drei/core/Sparkles";
@@ -34,6 +33,34 @@ import { reefTerrain } from "./terrain";
 import { floorMaterial, oceanMotion, oceanTime, reefMaterial } from "./materials";
 import { beatIndex, clamp, reefScroll, smoothstep } from "./scroll";
 import type { PerfTier } from "./perf";
+
+/**
+ * Right after the first frame, compiles the shaders of meshes that start hidden (turtle,
+ * jellies), so a creature swimming into view mid-scroll never stalls a frame on a shader
+ * compile. Visible meshes are already compiled by then, so only the hidden ones cost
+ * anything, and it happens while the loading veil is still lifting.
+ */
+function Precompile() {
+  const frames = useRef(0);
+  useFrame(({ gl, scene, camera }) => {
+    frames.current += 1;
+    if (frames.current !== 2) return;
+    gl.compileAsync(scene, camera).catch(() => undefined);
+  });
+  return null;
+}
+
+/**
+ * Without the post-processing stack, tone map in the renderer instead so the reef keeps
+ * the same filmic look (also covers desktops that drop effects when frame rate dips).
+ */
+function RendererToneMapping({ composer }: { composer: boolean }) {
+  const get = useThree((state) => state.get);
+  useLayoutEffect(() => {
+    get().gl.toneMapping = composer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+  }, [get, composer]);
+  return null;
+}
 
 const RAYS = [
   { position: [1.4, 6.2, 1.2], rotation: [0.15, 0.2, 0.35], scale: [1.1, 7.5, 1] },
@@ -457,15 +484,22 @@ export default function ReefWorld({
   mobile,
   reduced,
   tier = "high",
+  dpr,
 }: {
   mobile: boolean;
   reduced: boolean;
   tier?: PerfTier;
+  /** [min, max] pixel ratio; resolution steps down inside it when frame rate drops. */
+  dpr: [number, number];
 }) {
   // Low tier (or phones) get the lighter reef: fewer fish, kelp, bubbles and simpler meshes.
   const lite = mobile || tier === "low";
-  // Post-processing is dropped automatically if the GPU can't hold frame rate.
+  // Post-processing is dropped automatically if the GPU can't hold frame rate. Phones skip
+  // it outright: bloom and grain are several full-screen passes, the single biggest GPU cost
+  // there (the CSS vignette and grain overlays still frame the scene).
   const [fx, setFx] = useState(true);
+  const composer = fx && !lite;
+  const setDpr = useThree((state) => state.setDpr);
   const reef = useMemo(() => buildReef(lite), [lite]);
   const rockArches = useMemo(() => buildArches(lite), [lite]);
   const geos = useMemo(
@@ -532,19 +566,29 @@ export default function ReefWorld({
         transparent: true,
         opacity: 0.38,
         roughness: 0.04,
-        clearcoat: 1,
-        iridescence: 0.8,
+        clearcoat: lite ? 0 : 1,
+        iridescence: lite ? 0 : 0.8,
         iridescenceIOR: 1.3,
         emissive: "#9ff6ea",
         emissiveIntensity: 0.55,
       }),
     }),
-    [],
+    [lite],
   );
 
   return (
-    <PerformanceMonitor onDecline={() => setFx(false)} flipflops={2} onFallback={() => setFx(false)}>
-      <AdaptiveDpr />
+    <PerformanceMonitor
+      factor={1}
+      flipflops={2}
+      onChange={({ factor }) => setDpr(Math.round((dpr[0] + (dpr[1] - dpr[0]) * factor) * 100) / 100)}
+      onDecline={() => setFx(false)}
+      onFallback={() => {
+        setFx(false);
+        setDpr(dpr[0]);
+      }}
+    >
+      <RendererToneMapping composer={composer} />
+      <Precompile />
       <TideLights />
       <OceanClock reduced={reduced} />
       <CameraRig mobile={mobile} />
@@ -615,7 +659,7 @@ export default function ReefWorld({
           <meshStandardMaterial color="#ffb15a" flatShading emissive="#ffd39a" emissiveIntensity={0.2} />
         </mesh>
       </Float>
-      {fx && tier !== "low" ? <Effects mobile={mobile || tier === "mid"} /> : null}
+      {composer ? <Effects mobile={tier === "mid"} /> : null}
     </PerformanceMonitor>
   );
 }

@@ -44,6 +44,11 @@
 .reef-canvas {
   position: fixed;
   inset: 0;
+  /* Size to the large viewport so the WebGL buffer isn't reallocated every time the
+     mobile address bar shows or hides. */
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
   opacity: 0;
@@ -168,7 +173,9 @@
 
 .zone--scrub {
   height: calc(var(--weight) * 100vh);
-  height: calc(var(--weight) * 100dvh);
+  /* Small-viewport units stay fixed while the mobile address bar slides in and out, so the
+     page length (and every scroll-linked range measured from it) doesn't shift mid-scroll. */
+  height: calc(var(--weight) * 100svh);
 }
 
 .pin {
@@ -1780,4 +1787,56 @@ html[data-tide="night"] .reef-fallback {
 }
 @media (prefers-reduced-motion: reduce) {
   .case-layer { backdrop-filter: none; }
+}
+
+/*
+ * Phones and tablets: frosted-glass blur is recomputed every frame over the moving 3D
+ * scene, which is what made scrolling stutter on older iPhones. Swap it for slightly
+ * more opaque panels (visually near-identical over the dark water) and drop the
+ * oversized film-grain layer, which the scene already covers.
+ */
+@media (pointer: coarse), (max-width: 800px) {
+  .nav-wrap,
+  .card,
+  .project-block,
+  .button--ghost,
+  .social-rail .social,
+  .depth-readout,
+  .ambient-toggle,
+  .case-layer {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .nav-wrap {
+    background: linear-gradient(to bottom, rgba(3, 14, 21, 0.95), rgba(3, 14, 21, 0.86));
+  }
+
+  .card {
+    --glass: rgba(6, 20, 28, 0.86);
+  }
+
+  .project-block {
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.06), transparent 45%),
+      rgba(5, 18, 26, 0.9);
+  }
+
+  .social-rail .social {
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.08), transparent 45%),
+      rgba(4, 16, 22, 0.88);
+  }
+
+  .depth-readout {
+    background: rgba(2, 10, 16, 0.78);
+  }
+
+  .case-layer {
+    background: rgba(2, 10, 14, 0.86);
+  }
+
+  .reef-grain {
+    display: none;
+  }
 }

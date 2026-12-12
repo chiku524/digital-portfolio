@@ -802,7 +802,15 @@ export function mountDiveTimeline(options: {
   build();
 
   let resizeTimer = 0;
+  // Mobile browsers fire resize whenever the address bar slides in or out while scrolling.
+  // Section heights use stable viewport units, so only a width change (rotation, window
+  // resize) needs the full re-measure and rebuild; doing it on every toolbar toggle is
+  // what made scrolling hitch on phones.
+  const coarse = window.matchMedia("(pointer: coarse)").matches;
+  let lastWidth = window.innerWidth;
   const onResize = () => {
+    if (coarse && window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       measureRanges();
@@ -810,10 +818,14 @@ export function mountDiveTimeline(options: {
     }, 140);
   };
   window.addEventListener("resize", onResize);
-  document.fonts?.ready.then(() => {
-    measureRanges();
-    build();
-  }).catch(() => undefined);
+  // Re-split and re-measure once web fonts swap in, unless they were already in place:
+  // building the timeline is the heaviest main-thread step on load, so don't do it twice.
+  if (document.fonts && document.fonts.status !== "loaded") {
+    document.fonts.ready.then(() => {
+      measureRanges();
+      build();
+    }).catch(() => undefined);
+  }
 
   return () => {
     window.clearTimeout(resizeTimer);
