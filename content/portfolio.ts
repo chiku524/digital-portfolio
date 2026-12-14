@@ -113,7 +113,7 @@ export const PROJECTS: Project[] = [
       "Latest build: audit-ready double-entry subledger for digital assets—wallets, custodians, and exchanges across Ethereum, Solana, Polygon, Bitcoin, and Sui.",
     highlight: "IFRS reporting, ERP sync path, multi-chain connectors.",
     links: [
-      { label: "Open project", href: "https://app.tokenledger.win/" },
+      { label: "Open project", href: "https://token-ledger-olive.vercel.app/" },
       { label: "GitHub", href: "https://github.com/chiku524/token-ledger" },
     ],
   },
