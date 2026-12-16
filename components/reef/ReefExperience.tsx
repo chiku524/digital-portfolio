@@ -251,7 +251,7 @@ export default function ReefExperience({ hasResume = false }: { hasResume?: bool
               <p className="kicker">{PROFILE.role}</p>
               <h1 className="hero-title">{PROFILE.title}</h1>
               <p className="mantra">{PROFILE.mantra}</p>
-              <p>{PROFILE.summary}</p>
+              <p className="hero-summary">{PROFILE.summary}</p>
               <div className="actions">
                 <a
                   className="button button--primary"
@@ -271,13 +271,6 @@ export default function ReefExperience({ hasResume = false }: { hasResume?: bool
                     Resume <span aria-hidden="true">↗</span>
                   </a>
                 ) : null}
-              </div>
-              <div className="chips" style={{ marginTop: "0.9rem" }}>
-                {VALUES.map((value) => (
-                  <span className="chip" key={value}>
-                    {value}
-                  </span>
-                ))}
               </div>
               <p className="dive-hint">
                 Scroll to dive <span className="chev">↓</span>
