@@ -1840,3 +1840,18 @@ html[data-tide="night"] .reef-fallback {
     display: none;
   }
 }
+
+/* The hero card is short enough to fit without scrolling, so never make it a scroll container:
+   on touch screens a nested scroller swallows the swipe that should dive into the reef. */
+#top .card {
+  max-height: none;
+  overflow: visible;
+}
+
+/* On short phone screens (small devices, or the browser toolbars showing) the summary is the
+   piece to drop: the About card right below repeats it word for word. */
+@media (max-width: 959px) and (max-height: 700px) {
+  #top .hero-summary {
+    display: none;
+  }
+}
